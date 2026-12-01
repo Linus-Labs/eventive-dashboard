@@ -10,7 +10,7 @@
 //     for a missed Trello message, and the refresh for Amazing Fields money, which
 //     Trello does not announce).
 //
-// Secrets: DASH_TRELLO_KEY, DASH_TRELLO_TOKEN (read-only), DASH_SALES_BOARD, DASH_OPS_BOARD, DASH_ADMIN_TOKEN.
+// Secrets: DASH_TRELLO_KEY, DASH_TRELLO_TOKEN (read and write: it adds a member to a new card with none), DASH_SALES_BOARD, DASH_OPS_BOARD, DASH_ADMIN_TOKEN.
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import LZ from "npm:lz-string@1.5.0";
@@ -134,11 +134,43 @@ async function oneCard(boardId: string, cardId: string, creatorFromAction: strin
     await db.from("dash_cards").update({ closed: true, updated_at: new Date().toISOString() }).eq("id", cardId); return;
   }
   const { data: prev } = await db.from("dash_cards").select("data").eq("id", cardId).maybeSingle();
-  const creator = creatorFromAction ?? prev?.data?.creator ?? null;
+  let creator = creatorFromAction ?? prev?.data?.creator ?? null;
+  if (!creator) {
+    const acts = await trello(`/cards/${cardId}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,moveCardToBoard&fields=type&memberCreator_fields=fullName`).catch(() => []);
+    creator = acts.length ? (acts[acts.length - 1].memberCreator?.fullName ?? null) : null;
+  }
   const data = shape(c, ctx, creator, c.checklists || []);
   if (!keep(ctx, data)) { await db.from("dash_cards").update({ closed: true, updated_at: new Date().toISOString() }).eq("id", cardId); return; }
   const money = ctx.kind === "sales" ? await addonMoney([cardId]) : {};
   await db.from("dash_cards").upsert({ id: cardId, board: boardId, kind: ctx.kind, closed: false, data: { ...data, ...(money[cardId] || {}) }, updated_at: new Date().toISOString() });
+}
+
+// Never a card with no name: a new card with no member gets one, like Trello's
+// "join the card" rule. Sales: the board member named at the start of the next-step
+// text ("KH - ..."), else whoever made it. Ops: whoever made it.
+async function autoAssign(boardId: string, cardId: string, creatorId: string | null) {
+  const c = await trello(`/cards/${cardId}?fields=name,idMembers,idBoard,closed`);
+  if (c.closed || c.idBoard !== boardId || (c.idMembers || []).length) return null;
+  let pickId: string | null = null;
+  if (BOARDS[boardId] === "sales") {
+    const members = await trello(`/boards/${boardId}/members?fields=fullName,username`);
+    const alias: Record<string, string | null> = {};
+    for (const m of members) {
+      const w = String(m.fullName).trim().split(/\s+/);
+      for (const a of [String(m.fullName).trim(), w[0], w.slice(0, 2).join(" "), w.slice(0, 2).map((x: string) => x[0]).join(""), m.username]) {
+        if (!a || a.length < 2) continue;
+        const k = a.toLowerCase();
+        alias[k] = k in alias && alias[k] !== m.id ? null : m.id;
+      }
+    }
+    const next = String(c.name).split("|").slice(2).join("|");
+    const mm = next.match(/^\s*([A-Za-z][A-Za-z ]{0,30}?)\s*(?:[-:/,]|\bto\b|$)/);
+    if (mm) { const w = mm[1].trim().split(/\s+/); for (let n = Math.min(3, w.length); n > 0 && !pickId; n--) pickId = alias[w.slice(0, n).join(" ").toLowerCase()] ?? null; }
+  }
+  pickId ||= creatorId;
+  if (!pickId) return null;
+  const r = await fetch(`https://api.trello.com/1/cards/${cardId}/idMembers?value=${pickId}`, { method: "POST", headers: { Authorization: `OAuth oauth_consumer_key="${KEY}", oauth_token="${TOKEN}"` } });
+  return r.ok ? pickId : null;
 }
 
 function jwtClaims(t: string) { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return {}; } }
@@ -168,12 +200,13 @@ Deno.serve(async (req) => {
   try {
     const id = body?.action?.id;
     if (!id || !/^[0-9a-f]{24}$/i.test(id)) return new Response("ignored", { status: 200 });
-    const a = await trello(`/actions/${id}?fields=type,data,date&memberCreator=true&memberCreator_fields=fullName`); // the trusted copy
+    const a = await trello(`/actions/${id}?fields=type,data,date,idMemberCreator&memberCreator=true&memberCreator_fields=fullName`); // the trusted copy
     const boardId = a.data?.board?.id;
     if (!boardId || !BOARDS[boardId]) return new Response("ignored", { status: 200 });
     const cardId = a.data?.card?.id;
     if (cardId && a.type !== "updateList") {
       const made = ["createCard", "copyCard", "convertToCardFromCheckItem", "moveCardToBoard"].includes(a.type) ? (a.memberCreator?.fullName ?? null) : null;
+      if (made) await autoAssign(boardId, cardId, a.idMemberCreator ?? null).catch((e) => console.error("assign", e));
       await oneCard(boardId, cardId, made);
     } else {
       await fullBoard(boardId); // a list renamed, a member joined or left: re-read that board
