@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eventive live dashboard</title>
+<!--
+  type: build
+  client: Eventive (internal)
+  event: Sales to Ops Workflow
+  status: draft
+  created: 2026-12-01
+  owner: linus
+  what: mock-up v2 of the live sales and ops dashboard, built around whose ball each item is in. Real Trello figures, frozen at the time of the pull.
+  look: copied from 03-Resources/Shared/Templates/dashboard-ui-reference (frozen copy, not edited).
+  build: _build/build_live_dashboard_mockup.py
+-->
+<style>
+:root{
+  color-scheme: light;
+  --radius: .625rem;
+  --background:#ffffff; --foreground:#0a0a0a;
+  --card:#ffffff; --card-foreground:#0a0a0a;
+  --muted:#f5f5f5; --muted-foreground:#737373; --soft-foreground:#525252;
+  --border:#e5e5e5; --input:#e5e5e5; --ring:#a1a1a1;
+  --primary:#171717; --primary-foreground:#fafafa;
+  --accent:#f5f5f5; --sidebar:#fafafa;
+  --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a;
+  --series-1-wash:rgba(42,120,214,.10);
+  --good:#0ca30c; --warning:#fab219; --critical:#d03b3b; --good-text:#006300;
+  --grid:#e1e0d9; --baseline:#c3c2b7;
+  --shadow: 0 1px 2px rgba(0,0,0,.05);
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme: dark;
+    --background:#0a0a0a; --foreground:#fafafa;
+    --card:#171717; --card-foreground:#fafafa;
+    --muted:#262626; --muted-foreground:#a1a1a1; --soft-foreground:#d4d4d4;
+    --border:rgba(255,255,255,.10); --input:rgba(255,255,255,.15); --ring:#737373;
+    --primary:#e5e5e5; --primary-foreground:#171717;
+    --accent:#262626; --sidebar:#171717;
+    --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70;
+    --series-1-wash:rgba(57,135,229,.14);
+    --good-text:#0ca30c; --grid:#2c2c2a; --baseline:#383835;
+    --shadow: none;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--background);color:var(--foreground);font-family:var(--font);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+
+/* shell */
+.app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+.sidebar{background:var(--sidebar);color:var(--foreground);padding:12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;padding:8px 8px 16px}
+.brand-mark{width:32px;height:32px;border-radius:8px;background:var(--primary);color:var(--primary-foreground);display:grid;place-items:center}
+.brand-name{font-weight:600;font-size:14px;line-height:1.2}
+.brand-sub{font-size:12px;color:var(--muted-foreground)}
+.nav-label{font-size:12px;color:var(--muted-foreground);padding:12px 8px 4px}
+.nav-btn{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--foreground);cursor:pointer;text-align:left;font-size:14px}
+.nav-btn:hover{background:var(--accent);color:var(--foreground)}
+.nav-btn.is-active{background:var(--accent);color:var(--foreground);font-weight:500}
+.nav-btn svg{flex:none;opacity:.85}
+.nav-count{margin-left:auto;font-size:12px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.sidebar-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px;padding:8px}
+.field-label{font-size:12px;color:var(--muted-foreground)}
+.store-note{font-size:12px;color:var(--muted-foreground);line-height:1.4}
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{height:56px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--background);z-index:5}
+.topbar h1{font-size:16px;font-weight:600}
+.spacer{flex:1}
+.save-status{font-size:12px;color:var(--muted-foreground)}
+.content{padding:24px;display:flex;flex-direction:column;gap:24px;max-width:1360px;width:100%}
+.view{display:none;flex-direction:column;gap:24px}
+.view.is-active{display:flex}
+
+/* shadcn primitives */
+.card{background:var(--card);color:var(--card-foreground);border:1px solid var(--border);border-radius:calc(var(--radius) + 4px);box-shadow:var(--shadow);padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.card-head{display:flex;align-items:flex-start;gap:12px}
+.card-title{font-size:16px;font-weight:600;line-height:1.3}
+.card-desc{font-size:14px;color:var(--muted-foreground);margin-top:2px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--input);background:var(--background);color:var(--foreground);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--accent);color:var(--foreground)}
+.btn-primary{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.btn-primary:hover{background:var(--primary);color:var(--primary-foreground);opacity:.9}
+.btn-sm{height:32px;padding:0 10px;font-size:13px}
+.badge{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:6px;border:1px solid var(--border);font-size:12px;font-weight:500;color:var(--foreground);background:var(--background);white-space:nowrap}
+.badge-ex{color:var(--soft-foreground);background:var(--muted);border-color:transparent}
+.badge-what{color:var(--foreground);background:var(--background)}
+.code{font-family:var(--mono);font-size:11px;font-weight:500;padding:1px 6px;border-radius:5px;background:var(--muted);color:var(--soft-foreground);white-space:nowrap}
+.codes{display:flex;flex-wrap:wrap;gap:4px}
+.input{height:36px;width:100%;padding:0 10px;border-radius:8px;border:1px solid var(--input);background:transparent;color:var(--foreground);font-variant-numeric:tabular-nums;outline:none}
+.input:focus{border-color:var(--ring);box-shadow:0 0 0 3px rgba(161,161,161,.35)}
+.input.is-example{color:var(--soft-foreground)}
+.input-wrap{display:flex;align-items:center;gap:6px}
+.unit{font-size:12px;color:var(--muted-foreground);white-space:nowrap;min-width:34px}
+select.input{padding-right:6px}
+.tabs{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--muted)}
+.tab{border:0;background:transparent;color:var(--soft-foreground);padding:6px 12px;border-radius:7px;font-size:14px;font-weight:500;cursor:pointer}
+.tab.is-active{background:var(--background);color:var(--foreground);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.alert{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--border);border-radius:calc(var(--radius) + 4px);padding:14px 16px;background:var(--card);color:var(--card-foreground)}
+.alert-title{font-weight:500}
+.alert-body{color:var(--muted-foreground)}
+.progress{height:8px;border-radius:99px;background:var(--muted);overflow:hidden}
+.progress-bar{height:100%;background:var(--primary);border-radius:99px;transition:width .3s}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:var(--muted)}
+input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:var(--muted)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--background);border:1.5px solid var(--primary);margin-top:-5px;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--background);border:1.5px solid var(--primary)}
+
+/* dashboard */
+.dash-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.dash-head .grow{flex:1}
+.mode-note{font-size:14px;color:var(--muted-foreground);max-width:720px}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.kpi{background:linear-gradient(to top, var(--card), var(--card)), var(--card)}
+.kpi-label{font-size:14px;color:var(--muted-foreground)}
+.kpi-value{font-size:36px;font-weight:600;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi-small .kpi-value{font-size:24px}
+.kpi-foot{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.kpi-foot-main{font-weight:500}
+.kpi-foot-sub{color:var(--muted-foreground)}
+.kpi-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.flash{animation:flash 1s ease-out}
+@keyframes flash{0%{background:var(--series-1-wash)}100%{background:transparent}}
+.status-list{display:flex;flex-direction:column;gap:14px}
+.status-row{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start}
+.status-icon{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#ffffff;font-size:12px;font-weight:700;margin-top:1px}
+.st-good{background:var(--good)}
+.st-warn{background:var(--warning);color:#0b0b0b}
+.st-bad{background:var(--critical)}
+.status-title{font-weight:500}
+.status-word{font-weight:600}
+.status-body{color:var(--muted-foreground);font-size:13px}
+.ue-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px}
+.ue-label{font-size:13px;color:var(--muted-foreground);display:flex;gap:6px;align-items:center}
+.ue-value{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.ue-sub{font-size:12px;color:var(--muted-foreground)}
+
+/* charts */
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--soft-foreground)}
+.legend-item{display:inline-flex;align-items:center;gap:6px}
+.swatch{width:10px;height:10px;border-radius:3px;display:inline-block}
+.sw-1{background:var(--series-1)}.sw-2{background:var(--series-2)}.sw-3{background:var(--series-3)}
+.stack{display:flex;gap:2px;height:28px;width:100%}
+.stack-seg{height:100%;min-width:2px}
+.stack-seg:first-child{border-radius:4px 0 0 4px}
+.stack-seg:last-child{border-radius:0 4px 4px 0}
+.seg-1{background:var(--series-1)}.seg-2{background:var(--series-2)}.seg-3{background:var(--series-3)}
+.stack-labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sl-value{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.sl-label{font-size:12px;color:var(--muted-foreground)}
+.bars{display:flex;flex-direction:column;gap:12px}
+.bar-row{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center}
+.bar-name{font-size:13px;color:var(--soft-foreground)}
+.bar-track{position:relative;height:24px;display:flex;align-items:center}
+.bar{height:20px;background:var(--series-1);border-radius:0 4px 4px 0;min-width:2px;transition:width .25s}
+.bar-val{font-size:13px;font-weight:500;padding-left:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar-tick{position:absolute;top:0;bottom:0;width:2px;background:var(--foreground);opacity:.55}
+.axis-note{font-size:12px;color:var(--muted-foreground)}
+
+/* what-if */
+.wi-row{display:grid;grid-template-columns:170px minmax(140px,220px) 52px 1fr 150px;gap:14px;align-items:center}
+.wi-val{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wi-name{font-size:13px}
+.wi-pct{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;text-align:right}
+.wi-list{display:flex;flex-direction:column;gap:10px}
+.wi-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding-top:4px}
+.wi-flag{display:none}
+.wi-flag.is-on{display:inline-flex}
+
+/* tables */
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-weight:500;color:var(--muted-foreground);text-align:right;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:bottom;line-height:1.3}
+td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+tfoot td{font-weight:600}
+.th-code{display:inline-block;margin-top:4px}
+.cell-input{height:30px;width:84px;text-align:right;padding:0 6px;border-radius:6px;border:1px solid var(--input);background:transparent;color:var(--foreground);font-variant-numeric:tabular-nums}
+.cell-input.is-example{color:var(--soft-foreground)}
+.cell-input:focus{outline:none;border-color:var(--ring);box-shadow:0 0 0 3px rgba(161,161,161,.35)}
+.warn-text{color:var(--critical);font-weight:500}
+.ok-text{color:var(--good-text);font-weight:500}
+
+/* department pages */
+.dept-head{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
+.dept-head .grow{flex:1;min-width:260px}
+.dept-progress{width:280px;display:flex;flex-direction:column;gap:6px}
+.dept-progress-text{font-size:13px;color:var(--muted-foreground)}
+.frow{display:grid;grid-template-columns:56px minmax(0,1fr) 220px 150px;gap:16px;align-items:center;padding:6px 0}
+.frow + .frow{margin-top:6px}
+.f-label{font-weight:500}
+.f-what{font-size:13px;color:var(--muted-foreground)}
+.f-stamp{font-size:12px;color:var(--muted-foreground);text-align:right}
+.f-result{font-weight:600;font-variant-numeric:tabular-nums;padding-left:2px}
+.group-total{font-size:14px;color:var(--muted-foreground)}
+.group-total b{color:var(--foreground);font-variant-numeric:tabular-nums}
+details.more{border-radius:calc(var(--radius) + 4px)}
+details.more summary{cursor:pointer;font-weight:500;padding:4px 0;list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"+";display:inline-block;width:18px;color:var(--muted-foreground)}
+details.more[open] summary::before{content:"\2212"}
+.tier-meta{display:flex;align-items:center;gap:8px}
+
+/* how it works */
+.chain{display:flex;flex-direction:column;gap:10px}
+.chain-row{display:grid;grid-template-columns:28px minmax(0,1fr) 170px;gap:12px;align-items:baseline}
+.chain-n{font-size:12px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.chain-v{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.chain-row.is-key .chain-t{font-weight:600}
+.plain-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px}
+.plain-list li{padding-left:4px}
+.muted{color:var(--muted-foreground)}
+
+/* dialog, tooltip, toast */
+dialog{border:1px solid var(--border);border-radius:calc(var(--radius) + 4px);padding:24px;background:var(--card);color:var(--card-foreground);width:min(640px,92vw);box-shadow:0 10px 30px rgba(0,0,0,.15)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog textarea{width:100%;height:240px;border-radius:8px;border:1px solid var(--input);background:transparent;color:var(--foreground);padding:10px;font-family:var(--mono);font-size:12px}
+.dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.tip{position:fixed;pointer-events:none;z-index:50;background:var(--primary);color:var(--primary-foreground);font-size:12px;padding:6px 8px;border-radius:6px;max-width:260px;opacity:0;transition:opacity .1s}
+.tip.is-on{opacity:1}
+.toast{position:fixed;right:20px;bottom:20px;z-index:40;width:min(380px,90vw);background:var(--card);color:var(--card-foreground);border:1px solid var(--border);border-radius:calc(var(--radius) + 4px);box-shadow:0 8px 24px rgba(0,0,0,.12);padding:14px 16px;display:none;flex-direction:column;gap:4px}
+.toast.is-on{display:flex}
+.toast-title{font-weight:600;font-size:14px}
+.toast-body{font-size:13px;color:var(--muted-foreground)}
+
+@media (max-width: 1100px){
+  .grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wi-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width: 900px){
+  .app{grid-template-columns:1fr}
+  .sidebar{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}
+  .brand{padding:4px 8px}
+  .nav-label,.sidebar-foot{display:none}
+  .nav-btn{width:auto}
+  .grid-3,.grid-2{grid-template-columns:1fr}
+  .frow{grid-template-columns:52px minmax(0,1fr);}
+  .frow .f-stamp{text-align:left}
+  .wi-row{grid-template-columns:120px 1fr 48px}
+  .wi-row .bar-track{grid-column:1 / 3}
+  .content{padding:16px}
+  .save-status{display:none}
+}
+@media (max-width: 600px){
+  .grid-4,.wi-totals,.ue-grid,.stack-labels{grid-template-columns:1fr}
+  .bar-row{grid-template-columns:110px 1fr}
+}
+
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block;box-shadow:0 0 0 3px rgba(12,163,12,.18)}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-foreground)}
+.kpi-button{cursor:pointer;text-align:left;font:inherit;color:inherit}
+.kpi-button:hover{border-color:var(--ring)}
+.kpi-value.is-bad{color:var(--critical)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.d-bad{background:var(--critical)}.d-warn{background:var(--warning)}.d-mute{background:var(--muted-foreground)}
+.rows{display:flex;flex-direction:column}
+.row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);color:inherit;text-decoration:none}
+.row:last-child{border-bottom:0}
+.row:hover .row-title{text-decoration:underline}
+.row-title{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-sub{font-size:12px;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-right{text-align:right;font-size:12px;color:var(--muted-foreground);white-space:nowrap;font-variant-numeric:tabular-nums}
+.row-right b{display:block;font-size:13px;color:var(--foreground);font-weight:600}
+.row-right b.bad{color:var(--critical)}
+.empty{font-size:13px;color:var(--muted-foreground);padding:8px 0}
+.stages{display:flex;gap:3px}
+.stage{flex:1;height:8px;border-radius:2px;background:var(--muted)}
+.stage.done{background:var(--series-3)}
+.job{display:flex;flex-direction:column;gap:10px;color:inherit;text-decoration:none}
+.job-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.job-name{font-weight:600}
+.job-days{white-space:nowrap;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
+.job-days small{font-size:12px;font-weight:400;color:var(--muted-foreground)}
+.job-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:12px;color:var(--muted-foreground)}
+.job-meta b{display:block;font-size:14px;color:var(--foreground);font-variant-numeric:tabular-nums}
+.job-next{font-size:13px}
+.strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.strip-cell{background:var(--muted);padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.strip-cell:first-child{border-radius:8px 0 0 8px}.strip-cell:last-child{border-radius:0 8px 8px 0}
+.strip-name{font-size:12px;color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip-count{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.strip-val{font-size:12px;font-variant-numeric:tabular-nums}
+.strip-quiet{font-size:12px;color:var(--critical)}
+.strip-cell.is-live{background:var(--series-1-wash)}
+.note-line{font-size:12px;color:var(--muted-foreground)}
+td.left,th.left{text-align:left}
+td a{color:inherit}
+.table-wrap td{white-space:nowrap}
+.miss{color:var(--critical);font-weight:500}
+.section-title{font-size:13px;font-weight:600;color:var(--muted-foreground);margin-bottom:-12px}
+.who{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--muted);color:var(--foreground);white-space:nowrap}
+.who.is-none{background:var(--critical);color:#ffffff}
+.wait{font-size:11px;color:var(--muted-foreground);margin-left:6px;white-space:nowrap}
+.who-line{display:flex;align-items:center;gap:6px;min-width:0}
+.who-line .row-title{min-width:0}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.person{border:1px solid var(--border);border-radius:var(--radius);background:var(--card);padding:14px;text-align:left;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.person:hover{border-color:var(--ring)}
+.person.is-on{border-color:var(--foreground);box-shadow:0 0 0 1px var(--foreground)}
+.person.is-none{border-color:var(--critical)}
+.person-name{font-weight:600;font-size:14px}
+.person-big{font-size:28px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.person-big.bad{color:var(--critical)}
+.person-big small{font-size:12px;font-weight:400;color:var(--muted-foreground);margin-left:4px}
+.person-foot{font-size:12px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.filter-bar{display:flex;align-items:center;gap:8px;font-size:13px}
+.filter-bar[hidden]{display:none}
+.clear-btn{font:inherit;font-size:12px;border:1px solid var(--border);background:var(--card);color:var(--foreground);border-radius:999px;padding:2px 10px;cursor:pointer}
+.prob{font-weight:600;color:var(--critical);white-space:nowrap}
+.prob.soft{color:var(--foreground);font-weight:500}
+.focus{table-layout:fixed;width:100%;min-width:720px}
+.focus th:nth-child(1){width:170px}.focus th:nth-child(3){width:170px}.focus th:nth-child(4){width:28%}
+.focus td{vertical-align:top}
+.focus .wait{display:block;margin:4px 0 0}
+.focus td.what,.focus td.next{white-space:normal;overflow-wrap:anywhere}
+.focus td.next{color:var(--muted-foreground)}
+.focus .what a{font-weight:500}
+.focus .where{display:block;font-size:12px;color:var(--muted-foreground)}
+.gate{position:fixed;inset:0;background:var(--background);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.gate[hidden]{display:none}
+.gate-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
+.gate-step{display:flex;flex-direction:column;gap:12px}
+.gate-step[hidden]{display:none}
+.gate-title{font-size:18px;font-weight:600}
+.gate-note{font-size:13px;color:var(--muted-foreground)}
+.gate-error{font-size:13px;color:var(--critical);min-height:18px}
+.gate-qr{background:#ffffff;border-radius:8px;padding:12px;align-self:center}
+.gate-qr img{display:block;width:180px;height:180px}
+.gate-secret{font-family:var(--mono);font-size:12px;word-break:break-all;color:var(--muted-foreground)}
+.signout{font:inherit;font-size:12px;border:1px solid var(--border);background:var(--card);color:var(--foreground);border-radius:999px;padding:4px 12px;cursor:pointer}
+@media (max-width:1100px){.strip{grid-template-columns:repeat(4,minmax(0,1fr))}.strip-cell{border-radius:8px!important}}
+@media (max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.main,.content,.view,.card{min-width:0;max-width:100%}.topbar{height:auto;min-height:56px;flex-wrap:wrap;padding:8px 16px}.topbar .badge{display:none}}
+@media (max-width:600px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.people{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg></div>
+      <div><div class="brand-name">Eventive</div><div class="brand-sub">Live dashboard</div></div>
+    </div>
+    <div class="nav-label">Views</div>
+    <button class="nav-btn is-active" data-view="all"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg> Everything <span class="nav-count" id="n-all"></span></button>
+    <button class="nav-btn" data-view="sales"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg> Sales <span class="nav-count" id="n-sales"></span></button>
+    <button class="nav-btn" data-view="ops"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Ops <span class="nav-count" id="n-ops"></span></button>
+    <div class="sidebar-foot">
+      <div class="store-note">Every line opens its Trello card. Change the card in Trello; this page follows.</div>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <h1 id="page-title">Everything</h1>
+      <span class="live"><span class="live-dot"></span><span id="fresh"></span></span>
+      <div class="filter-bar" id="filter-bar" hidden><span>Showing only <span class="who" id="filter-name"></span></span><button class="clear-btn" id="filter-clear">Show everyone</button></div>
+      <div class="spacer"></div>
+      <button class="signout" id="signout">Sign out</button>
+    </header>
+    <div class="content">
+      <section class="view is-active" id="view-all"></section>
+      <section class="view" id="view-sales"></section>
+      <section class="view" id="view-ops"></section>
+    </div>
+  </main>
+</div>
+<div class="gate" id="gate" hidden>
+  <div class="card gate-card">
+    <div class="gate-title">Eventive dashboard</div>
+    <div class="gate-step" id="step-login">
+      <div class="gate-note">Sign in with the email and password Spock set up for you.</div>
+      <form class="gate-step" id="form-login">
+        <label class="field-label" for="email">Email</label><input class="input" id="email" type="email" autocomplete="username" required>
+        <label class="field-label" for="password">Password</label><input class="input" id="password" type="password" autocomplete="current-password" required>
+        <button class="btn btn-primary" type="submit">Sign in</button>
+      </form>
+    </div>
+    <div class="gate-step" id="step-enroll" hidden>
+      <div class="gate-note">First time only. Open Google Authenticator or Microsoft Authenticator on your phone, add an account, and scan this code. Then type the 6 numbers it shows.</div>
+      <div class="gate-qr"><img id="qr" alt="Code to scan with the authenticator app"></div>
+      <div class="gate-secret">Cannot scan? Type this key into the app instead: <span id="secret"></span></div>
+      <form class="gate-step" id="form-enroll">
+        <label class="field-label" for="code1">6-digit code</label><input class="input" id="code1" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+        <button class="btn btn-primary" type="submit">Confirm</button>
+      </form>
+    </div>
+    <div class="gate-step" id="step-code" hidden>
+      <div class="gate-note">Type the 6 numbers from your authenticator app.</div>
+      <form class="gate-step" id="form-code">
+        <label class="field-label" for="code2">6-digit code</label><input class="input" id="code2" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+        <button class="btn btn-primary" type="submit">Continue</button>
+      </form>
+    </div>
+    <div class="gate-error" id="gate-error" role="alert"></div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script id="data" type="application/json">null</script>
+<script>
+let D = null, NOW = new Date(), ALIAS = {}, S_ALL = [], O_ALL = [], jobs = [], colourJob = {}, OPEN_ALL = [];
+const DAY = 864e5;
+const fmtMoney = n => n == null ? '' : 'SGD ' + Math.round(n).toLocaleString('en-SG');
+const fmtDate = t => t ? new Date(t).toLocaleDateString('en-SG', {day:'numeric', month:'short', timeZone:'Asia/Singapore'}) : '';
+const dd = n => n + (n === 1 ? ' day' : ' days');
+const daysSince = t => Math.floor((NOW - new Date(t)) / DAY);
+const daysTo = t => Math.ceil((new Date(t) - NOW) / DAY);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const isLate = c => c.due && !c.done && new Date(c.due) < NOW;
+const lateN = c => Math.max(0, Math.floor((NOW - new Date(c.due)) / DAY));
+const LIVE = ['PROPOSAL LIVE', 'NEGOTIATION'];
+const OUR_TURN = ['INBOX', 'SCOPING', 'PROPOSAL LIVE'];
+const FOCUS = ['INBOX', 'SCOPING', 'PROPOSAL LIVE', 'NEGOTIATION', 'WON - OPS UPDATE'];
+const STRIP = ['INBOX', 'SCOPING', 'PROPOSAL LIVE', 'NEGOTIATION', 'WON - OPS UPDATE', 'KIV', 'Reengage'];
+const LABEL = {'INBOX':'Inbox','SCOPING':'Scoping','PROPOSAL LIVE':'Proposal live','NEGOTIATION':'Negotiation','WON - OPS UPDATE':'Won, to ops','KIV':'KIV','Reengage':'Re-engage'};
+// whose ball. Every alias is built from the Trello members in this pull: full name,
+// first name, first two names, their initials, and the Trello username.
+function load(data, now) {
+D = data; NOW = now; ALIAS = {};
+(D.people || []).forEach(m => {
+  const w = m.name.split(/\s+/);
+  [m.name, w[0], w.slice(0, 2).join(' '), w.slice(0, 2).map(x => x[0]).join(''), m.username]
+    .filter(a => a && a.length > 1).forEach(a => { const k = a.toLowerCase(); if (!(k in ALIAS)) ALIAS[k] = m.name; else if (ALIAS[k] !== m.name) ALIAS[k] = null; });
+});
+const nameInText = t => {
+  const m = String(t || '').match(/^\s*([A-Za-z][A-Za-z ]{0,30}?)\s*(?:[-:/,]|\bto\b|$)/);
+  if (!m) return null;
+  const w = m[1].trim().split(/\s+/);
+  for (let n = Math.min(3, w.length); n > 0; n--) { const k = w.slice(0, n).join(' ').toLowerCase(); if (ALIAS[k]) return ALIAS[k]; }
+  return null;
+};
+const whoFor = c => {
+  const mem = (c.owners || []).filter(Boolean);
+  if (mem.length) return {balls: mem, assigned: true};
+  const named = c.kind === 'sales' ? nameInText(c.next) : null;
+  if (named) return {balls: [named], assigned: true};
+  return {balls: [c.creator || 'Unknown'], assigned: false};
+};
+
+S_ALL = D.sales.map(s => {
+  const w = whoFor({...s, kind:'sales'});
+  const named = nameInText(s.next);
+  const mismatch = named && (s.owners || []).length && !s.owners.includes(named) ? named : '';
+  return {...s, kind:'sales', quiet: daysSince(s.last), late: isLate(s), ...w, ball: w.balls[0], mismatch, wait: s.list === 'NEGOTIATION' ? 'client' : ''};
+});
+O_ALL = D.ops.map(o => {
+  const w = whoFor({...o, kind:'ops'});
+  const wait = o.list === 'Chase' ? (/client/i.test(o.title) ? 'client' : 'supplier') : (o.list === 'Pay' && /client/i.test(o.title) ? 'client' : '');
+  return {...o, kind:'ops', late: isLate(o), ...w, ball: w.balls[0], wait};
+});
+
+// ops jobs and colour mapping (always the full board, never filtered)
+jobs = O_ALL.filter(o => o.title.startsWith('Job:')).sort((a, b) => new Date(a.due) - new Date(b.due));
+colourJob = {};
+jobs.forEach(j => (j.labels || []).forEach(l => colourJob[l.color] = j.title.split('|')[0].replace('Job:', '').trim()));
+OPEN_ALL = [...S_ALL.filter(s => FOCUS.includes(s.list)), ...O_ALL.filter(isTask)];
+}
+const jobOf = o => (o.labels || []).map(l => colourJob[l.color]).filter(Boolean)[0] || '';
+const taskTitle = o => o.title.split('|')[0].trim();
+const salesName = s => s.company + (s.event ? ': ' + s.event : '');
+const isTask = o => !o.title.startsWith('Job:') && o.list !== 'Done, to confirm';
+
+// what is wrong with a line, worst first
+const problems = c => {
+  const p = [];
+  if (c.late) p.push({t: lateN(c) ? dd(lateN(c)) + ' late' : 'due today', w: 2 * lateN(c) + 3});
+  if (c.kind === 'sales') {
+    // a won card goes quiet once the work moves to the Ops board, so silence there is not a stall
+    if (c.quiet >= 14 && c.list !== 'WON - OPS UPDATE') p.push({t: 'no move ' + dd(c.quiet), w: c.quiet});
+    if (LIVE.includes(c.list) && !c.due) p.push({t: 'no next date', w: 7, gap: true});
+    if (LIVE.includes(c.list) && c.revenue == null) p.push({t: 'no price', w: 3, gap: true});
+    if (c.list === 'WON - OPS UPDATE' && (!c.next || /^won$/i.test(c.next.trim()))) p.push({t: 'no next step', w: 5, gap: true});
+  }
+  if (!c.assigned) p.push({t: 'not assigned', w: 5, gap: true});
+  return p;
+};
+const score = c => problems(c).reduce((a, x) => a + x.w, 0);
+const stalled = c => problems(c).some(x => !x.gap);
+const gapped = c => problems(c).some(x => x.gap);
+
+
+// person filter
+let WHO = null;
+try { WHO = localStorage.getItem('dash-who') || null; } catch (e) {}
+const pick = a => WHO ? a.filter(c => c.balls.includes(WHO)) : a;
+
+// shared pieces
+const whoChip = c => c.balls.map(b => `<span class="who ${c.assigned ? '' : 'is-none'}">${esc(b)}</span>`).join(' ') + (c.assigned ? '' : '<span class="wait">not assigned; made the card</span>') + (c.wait ? `<span class="wait">waiting on ${c.wait}</span>` : '');
+const kpi = (label, value, foot, sub, tone, go) => `<button class="card kpi kpi-button" ${go ? `data-go="${go}"` : ''}>
+  <div class="kpi-label">${label}</div><div class="kpi-value ${tone || ''}">${value}</div>
+  <div class="kpi-foot"><span class="kpi-foot-main">${foot}</span><span class="kpi-foot-sub">${sub}</span></div></button>`;
+const row = (c, dot, title, sub, right, rightSub, bad) => `<a class="row" href="${c.url}" target="_blank" rel="noopener">
+  <span class="dot ${dot}"></span><span style="min-width:0"><div class="who-line">${whoChip(c)}<span class="row-title">${esc(title)}</span></div><div class="row-sub">${esc(sub)}</div></span>
+  <span class="row-right"><b class="${bad ? 'bad' : ''}">${esc(right)}</b>${esc(rightSub || '')}</span></a>`;
+const card = (title, desc, body) => `<div class="card"><div class="card-head"><div><div class="card-title">${title}</div>${desc ? `<div class="card-desc">${desc}</div>` : ''}</div></div>${body}</div>`;
+const rows = list => list.length ? `<div class="rows">${list.join('')}</div>` : '<div class="empty">Nothing here.</div>';
+const opsRow = o => row(o, o.late ? 'd-bad' : 'd-warn', taskTitle(o), [jobOf(o), o.list].filter(Boolean).join(' · '), o.late ? (lateN(o) ? dd(lateN(o)) + ' late' : 'due today') : 'due ' + fmtDate(o.due), o.late ? 'due ' + fmtDate(o.due) : '', o.late);
+const salesRow = (s, why) => row(s, s.late ? 'd-bad' : (s.quiet >= 14 ? 'd-warn' : 'd-mute'), salesName(s), LABEL[s.list] + ' · ' + (s.next || 'no next step written'), why || ('no move ' + dd(s.quiet)), s.revenue != null ? fmtMoney(s.revenue) : 'no price', s.late);
+
+const whereOf = c => c.kind === 'sales' ? 'Sales · ' + LABEL[c.list] + (c.revenue != null ? ' · ' + fmtMoney(c.revenue) : '') : 'Ops · ' + [jobOf(c), c.list].filter(Boolean).join(' · ');
+const nextOf = c => c.kind === 'sales' ? (c.next || '') + (c.mismatch ? ` (text names ${c.mismatch})` : '') : (c.due ? 'due ' + fmtDate(c.due) : '');
+const focusTable = list => list.length ? `<div class="table-wrap"><table class="focus"><thead><tr><th class="left">Whose ball</th><th class="left">What</th><th class="left">What is wrong</th><th class="left">Next step on the card</th></tr></thead><tbody>
+  ${list.map(c => `<tr><td class="left">${whoChip(c)}</td>
+    <td class="left what"><a href="${c.url}" target="_blank" rel="noopener">${esc(c.kind === 'sales' ? salesName(c) : taskTitle(c))}</a><span class="where">${esc(whereOf(c))}</span></td>
+    <td class="left">${problems(c).sort((a, b) => b.w - a.w).map(x => `<span class="prob ${x.gap ? 'soft' : ''}">${esc(x.t)}</span>`).join('<br>')}</td>
+    <td class="left next">${esc(nextOf(c))}</td></tr>`).join('')}
+  </tbody></table></div>` : '<div class="empty">Nothing stuck.</div>';
+
+const jobCard = (j, tasks) => {
+  const st = j.stages || [];
+  const doneN = st.filter(x => x.done).length;
+  const next = st.find(x => !x.done);
+  const pct = j.checks[1] ? Math.round(100 * j.checks[0] / j.checks[1]) : 0;
+  const name = j.title.split('|')[0].replace('Job:', '').trim();
+  const mine = tasks.filter(t => jobOf(t) === name);
+  const jl = mine.filter(t => t.late).length;
+  const nn = mine.filter(t => !t.assigned).length;
+  const d = daysTo(j.due);
+  return `<a class="card job" href="${j.url}" target="_blank" rel="noopener">
+    <div class="job-top"><span class="job-name">${esc(name)}</span><span class="job-days">${d} <small>days to go</small></span></div>
+    <div class="stages" title="${doneN} of ${st.length} stages done">${st.map(x => `<span class="stage ${x.done ? 'done' : ''}"></span>`).join('')}</div>
+    <div class="job-meta"><span><b>${doneN} of ${st.length}</b>stages</span><span><b class="${jl ? 'miss' : ''}">${jl}</b>late</span><span><b class="${nn ? 'miss' : ''}">${nn}</b>not assigned</span></div>
+    <div class="job-next"><span class="muted">Next stage: </span>${next ? esc(next.name) : 'all done'} <span class="muted">· ${pct}% ticked</span></div></a>`;
+};
+
+function render() {
+  const S = pick(S_ALL), O = pick(O_ALL);
+  const tasks = O.filter(isTask);
+  const live = S.filter(s => LIVE.includes(s.list));
+  const liveRev = live.reduce((a, s) => a + (s.revenue || 0), 0);
+  const liveNoRev = live.filter(s => s.revenue == null);
+  const liveNoDate = live.filter(s => !s.due);
+  const theirQuiet = S.filter(s => s.list === 'NEGOTIATION' && s.quiet >= 14);
+  const ourTurn = S.filter(s => OUR_TURN.includes(s.list));
+  const won = S.filter(s => s.list === 'WON - OPS UPDATE');
+  const kiv = S.filter(s => s.list === 'KIV');
+  const salesLate = S.filter(s => s.late && FOCUS.includes(s.list));
+  const followUps = live.slice().sort((a, b) => (b.quiet * (b.revenue || 1)) - (a.quiet * (a.revenue || 1))).slice(0, 3);
+  const opsLate = tasks.filter(o => o.late).sort((a, b) => new Date(a.due) - new Date(b.due));
+  const decide = tasks.filter(o => o.list.startsWith('Decide'));
+  const chase = tasks.filter(o => o.list === 'Chase');
+  const pay = tasks.filter(o => o.list === 'Pay');
+  const toConfirm = O_ALL.filter(o => o.list === 'Done, to confirm');
+  const open = pick(OPEN_ALL);
+  const stuck = open.filter(stalled).sort((a, b) => score(b) - score(a));
+  const toFix = open.filter(gapped);
+  const toFixOnly = toFix.filter(c => !stalled(c)).sort((a, b) => a.ball.localeCompare(b.ball) || score(b) - score(a));
+  const gapCount = t => open.filter(c => problems(c).some(x => x.t === t)).length;
+  const mism = S.filter(s => FOCUS.includes(s.list) && s.mismatch);
+
+  // people tiles: always everyone, so the boss can switch person
+  const names = [...new Set(OPEN_ALL.flatMap(c => c.balls))];
+  const ppl = names.map(n => {
+    const mine = OPEN_ALL.filter(c => c.balls.includes(n));
+    const st = mine.filter(stalled);
+    const oldest = Math.max(0, ...st.filter(c => c.kind === 'sales' && c.list !== 'WON - OPS UPDATE').map(c => c.quiet), ...st.filter(c => c.late).map(lateN));
+    return {n, hold: mine.length, stuck: st.length, un: mine.filter(c => !c.assigned).length, fix: mine.filter(gapped).length, late: mine.filter(c => c.late).length, sc: st.reduce((a, c) => a + score(c), 0), oldest};
+  }).sort((a, b) => b.sc - a.sc);
+  const peopleHtml = `<div class="people">${ppl.map(p => `<button class="person ${p.un ? 'is-none' : ''} ${WHO === p.n ? 'is-on' : ''}" data-who="${esc(p.n)}">
+    <span class="person-name">${esc(p.n)}</span>
+    <span class="person-big ${p.stuck ? 'bad' : ''}">${p.stuck}<small>not moving</small></span>
+    <span class="person-foot">${p.late} late · holds ${p.hold}${p.un ? ` · <span class="miss">${p.un} not assigned</span>` : ''}</span><span class="person-foot">${p.oldest ? 'worst: ' + dd(p.oldest) + ' stuck' : '&nbsp;'}</span></button>`).join('')}</div>`;
+
+  // EVERYTHING
+  document.getElementById('view-all').innerHTML = `
+    ${card('Whose ball', `Names come live from the Trello members. A card with no member goes to whoever made it, marked "not assigned", so no line is blank. Click a name to see only their items.`, peopleHtml)}
+    <div class="grid-4">
+      ${kpi('Not moving', stuck.length, `of ${open.length} open items`, 'late, or no move for 14+ days', stuck.length ? 'is-bad' : '')}
+      ${kpi('Running late', opsLate.length + salesLate.length, `${opsLate.length} ops, ${salesLate.length} sales`, 'past the due date, not done', (opsLate.length + salesLate.length) ? 'is-bad' : '', 'ops')}
+      ${kpi('Fix the card', toFix.length, `${gapCount('not assigned')} not assigned, ${gapCount('no next date')} no date, ${gapCount('no price')} no price`, 'a card with gaps cannot show as stuck', toFix.length ? 'is-bad' : '')}
+      ${kpi('Client gone quiet', theirQuiet.length, `of ${S.filter(s => s.list === 'NEGOTIATION').length} in negotiation`, 'no move 14+ days', '', 'sales')}
+    </div>
+    ${card('Not moving', 'Late, or no move for 14+ days. Worst first. Click the item to open its Trello card.', focusTable(stuck))}
+    ${toFixOnly.length ? `<details class="card more"><summary>Fix the card: ${toFixOnly.length} more cards are moving but miss a name, date, price or next step. Sorted by name.</summary>${focusTable(toFixOnly)}</details>` : ''}
+    ${mism.length ? `<details class="card more"><summary>${mism.length} sales cards have one person as the Trello member but name someone else in the next step. Fix the card so the name is clear.</summary>${rows(mism.map(s => salesRow(s, 'text names ' + s.mismatch)))}</details>` : ''}
+  `;
+
+  // SALES
+  const strip = STRIP.map(l => {
+    const cs = S.filter(s => s.list === l);
+    const v = cs.reduce((a, s) => a + (s.revenue || 0), 0);
+    const q = cs.filter(s => s.quiet >= 14).length;
+    return `<div class="strip-cell ${LIVE.includes(l) ? 'is-live' : ''}"><span class="strip-name">${LABEL[l]}</span><span class="strip-count">${cs.length}</span>
+      <span class="strip-val">${v ? fmtMoney(v) : '&nbsp;'}</span><span class="strip-quiet">${q ? q + ' no move 14+ days' : '&nbsp;'}</span></div>`;
+  }).join('');
+  const dealTable = list => list.length ? `<div class="table-wrap"><table><thead><tr><th class="left">Whose ball</th><th class="left">Client and event</th><th class="left">Stage</th><th>Revenue</th><th>Margin</th><th class="left">Next step</th><th class="left">Expected close</th><th>Due</th><th>No move</th></tr></thead><tbody>
+    ${list.map(s => `<tr><td class="left">${whoChip(s)}</td><td class="left"><a href="${s.url}" target="_blank" rel="noopener">${esc(salesName(s)).slice(0, 70)}</a></td><td class="left">${LABEL[s.list]}</td>
+    <td>${s.revenue != null ? fmtMoney(s.revenue) : '<span class="miss">missing</span>'}</td><td>${s.margin != null ? Math.round(s.margin) + '%' : '<span class="muted">none</span>'}</td>
+    <td class="left">${esc(s.next || '').slice(0, 40)}</td><td class="left">${esc(s.close || '')}</td><td>${s.due ? `<span class="${s.late ? 'miss' : ''}">${fmtDate(s.due)}</span>` : '<span class="miss">none</span>'}</td><td class="${s.quiet >= 14 ? 'miss' : ''}">${dd(s.quiet)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty">Nothing here.</div>';
+  const salesStuck = stuck.filter(c => c.kind === 'sales');
+  document.getElementById('view-sales').innerHTML = `
+    <div class="card"><div class="card-head"><div><div class="card-title">Pipeline by stage</div><div class="card-desc">Shaded stages make up the live pipeline. Won, KIV and Re-engage are counted apart.</div></div></div><div class="strip">${strip}</div></div>
+    <div class="grid-4">
+      ${kpi('Live pipeline', fmtMoney(liveRev), `${live.length} deals`, `price missing on ${liveNoRev.length}`)}
+      ${kpi('Won, handing to ops', fmtMoney(won.reduce((a, s) => a + (s.revenue || 0), 0)), `${won.length} jobs`, `deposit box unticked on ${won.filter(s => !s.deposit).length}`)}
+      ${kpi('Client gone quiet', theirQuiet.length, 'in negotiation, no move 14+ days', 'ask what is holding them', theirQuiet.length ? 'is-bad' : '')}
+      ${kpi('Our reply owed', ourTurn.length, 'Inbox, Scoping, Proposal live', 'our move')}
+    </div>
+    <div class="grid-2">
+      ${card('The 3 to follow up today', 'Live deals, ranked by days with no move times value. Ask what is holding them, not just chase.', rows(followUps.map(s => salesRow(s))))}
+      ${card('Missing', 'A live deal with no next date can never show as late.', rows([
+        ...liveNoDate.map(s => salesRow(s, 'no next date')),
+        ...liveNoRev.filter(s => s.due).map(s => salesRow(s, 'no price')),
+      ]))}
+    </div>
+    ${card('Sales not moving', 'Worst first, with whose ball it is.', focusTable(salesStuck))}
+    ${card('Live deals', 'Proposal live and negotiation.', dealTable(live.slice().sort((a, b) => b.quiet - a.quiet)))}
+    ${card('Won, handing to ops', `${won.length} jobs, ${fmtMoney(won.reduce((a, s) => a + (s.revenue || 0), 0))}.`, dealTable(won.slice().sort((a, b) => (b.revenue || 0) - (a.revenue || 0))))}
+    <details class="card more"><summary>KIV: ${kiv.length} cards, ${kiv.filter(s => s.quiet >= 30).length} with no move 30+ days. Not counted in any total.</summary>${dealTable(kiv.slice().sort((a, b) => b.quiet - a.quiet))}</details>
+  `;
+
+  // OPS
+  const opsStuck = stuck.filter(c => c.kind === 'ops');
+  document.getElementById('view-ops').innerHTML = `
+    <div class="grid-4">
+      ${kpi('Running late', opsLate.length, `of ${tasks.length} open tasks`, 'oldest due ' + (opsLate[0] ? fmtDate(opsLate[0].due) : 'none'), opsLate.length ? 'is-bad' : '')}
+      ${kpi('Not assigned', tasks.filter(o => !o.assigned).length, `of ${tasks.length} open tasks`, 'no member: shown under who made the card', tasks.some(o => !o.assigned) ? 'is-bad' : '')}
+      ${kpi('Waiting on you', decide.length, 'Decide list', decide.filter(d => d.late).length + ' past due')}
+      ${kpi('Money late', pay.filter(p => p.late).length, `of ${pay.length} in the Pay list`, 'deposits and invoices past due', pay.some(p => p.late) ? 'is-bad' : '')}
+    </div>
+    <div class="grid-3">${jobs.map(j => jobCard(j, O_ALL.filter(isTask))).join('')}</div>
+    ${card('Ops not moving', 'Worst first, with whose ball it is.', focusTable(opsStuck))}
+    <div class="grid-2">
+      ${card('Waiting on you', 'Decide list.', rows(decide.map(opsRow)))}
+      ${card('Client and suppliers owe us', 'Chase list. Their move; the name is who chases.', rows(chase.map(opsRow)))}
+    </div>
+    ${card('Money', 'Pay list: deposits, supplier invoices, client invoices.', rows(pay.map(opsRow)))}
+    <div class="note-line">${toConfirm.length} cards finished and waiting for your check in "Done, to confirm".</div>
+  `;
+
+  document.getElementById('n-all').textContent = stuck.length;
+  document.getElementById('n-sales').textContent = salesStuck.length;
+  document.getElementById('n-ops').textContent = opsStuck.length;
+  document.getElementById('filter-bar').hidden = !WHO;
+  document.getElementById('filter-name').textContent = WHO || '';
+}
+
+function setWho(n) {
+  WHO = (n && n !== WHO) ? n : null;
+  try { WHO ? localStorage.setItem('dash-who', WHO) : localStorage.removeItem('dash-who'); } catch (e) {}
+  render();
+}
+const fmtTime = t => new Date(t).toLocaleString('en-SG', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit', timeZone:'Asia/Singapore'});
+const setFresh = t => { document.getElementById('fresh').textContent = t; };
+function afterLoad() { if (WHO && !OPEN_ALL.some(c => c.balls.includes(WHO))) WHO = null; render(); }
+const TITLES = {all:'Everything', sales:'Sales', ops:'Ops'};
+function show(v) {
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('is-active', b.dataset.view === v));
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('is-active', s.id === 'view-' + v));
+  document.getElementById('page-title').textContent = TITLES[v];
+  try { localStorage.setItem('dash-view', v); } catch (e) {}
+}
+document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
+document.addEventListener('click', e => {
+  const p = e.target.closest('[data-who]'); if (p) { setWho(p.dataset.who); return; }
+  const k = e.target.closest('[data-go]'); if (k) show(k.dataset.go);
+});
+document.getElementById('filter-clear').addEventListener('click', () => setWho(null));
+const sb = supabase.createClient('https://lrixbkfrbsjdiknahssa.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxyaXhia2ZyYnNqZGlrbmFoc3NhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQwNTI2NzMsImV4cCI6MjEwOTYyODY3M30.t0kJsHruBu_r__ZQNGvNrSmsjqD3jnVI3ovEI4Y6iSU', {auth: {persistSession: true, autoRefreshToken: true}});
+const $ = id => document.getElementById(id);
+let FACTOR = null, started = false, timer = null;
+function step(name, err) {
+  $('gate').hidden = false;
+  ['login', 'enroll', 'code'].forEach(n => $('step-' + n).hidden = n !== name);
+  $('gate-error').textContent = err || '';
+}
+async function gate(err) {
+  const {data: {session}} = await sb.auth.getSession();
+  if (!session) return step('login', err);
+  const {data: aal} = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.currentLevel === 'aal2') return enter();
+  const {data: f} = await sb.auth.mfa.listFactors();
+  const ok = (f && f.totp || []).find(x => x.status === 'verified');
+  if (ok) { FACTOR = ok.id; return step('code', err); }
+  for (const x of (f && f.all || []).filter(x => x.status !== 'verified')) await sb.auth.mfa.unenroll({factorId: x.id});
+  const {data, error} = await sb.auth.mfa.enroll({factorType: 'totp', friendlyName: 'Phone ' + new Date().toISOString().slice(0, 10)});
+  if (error) return step('login', error.message);
+  FACTOR = data.id;
+  $('qr').src = data.totp.qr_code;
+  $('secret').textContent = data.totp.secret;
+  step('enroll', err);
+}
+$('form-login').addEventListener('submit', async e => {
+  e.preventDefault();
+  const {error} = await sb.auth.signInWithPassword({email: $('email').value.trim(), password: $('password').value});
+  $('password').value = '';
+  if (error) return step('login', 'Email or password not right.');
+  gate();
+});
+for (const id of ['form-enroll', 'form-code']) $(id).addEventListener('submit', async e => {
+  e.preventDefault();
+  const input = e.target.querySelector('input');
+  const {error} = await sb.auth.mfa.challengeAndVerify({factorId: FACTOR, code: input.value.trim()});
+  input.value = '';
+  if (error) return step(id === 'form-enroll' ? 'enroll' : 'code', 'That code did not work. Try the newest one.');
+  gate();
+});
+$('signout').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+async function fetchAll() {
+  const [c, p, m] = await Promise.all([
+    sb.from('dash_cards').select('kind,data').eq('closed', false),
+    sb.from('dash_people').select('name,username'),
+    sb.from('dash_meta').select('key,value')]);
+  if (c.error) return gate('Please sign in again.');
+  const people = [...new Map((p.data || []).map(x => [x.name, x])).values()];
+  const meta = Object.fromEntries((m.data || []).map(x => [x.key, x.value]));
+  load({people, sales: c.data.filter(x => x.kind === 'sales').map(x => x.data), ops: c.data.filter(x => x.kind === 'ops').map(x => x.data)}, new Date());
+  setFresh('Live · last Trello change ' + (meta.lastChange ? fmtTime(meta.lastChange) : 'not yet'));
+  afterLoad();
+}
+function soon() { clearTimeout(timer); timer = setTimeout(fetchAll, 250); }
+async function enter() {
+  $('gate').hidden = true;
+  if (started) return;
+  started = true;
+  await fetchAll();
+  sb.channel('dash')
+    .on('postgres_changes', {event: '*', schema: 'public', table: 'dash_cards'}, soon)
+    .on('postgres_changes', {event: '*', schema: 'public', table: 'dash_people'}, soon)
+    .on('postgres_changes', {event: '*', schema: 'public', table: 'dash_meta'}, soon)
+    .subscribe();
+  sb.functions.invoke('dash-sync', {body: {refresh: true}}).catch(() => {});
+  setInterval(() => { if (D) { load(D, new Date()); afterLoad(); } }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { soon(); sb.functions.invoke('dash-sync', {body: {refresh: true}}).catch(() => {}); } });
+}
+gate();
+try { const v = localStorage.getItem('dash-view'); if (v && TITLES[v]) show(v); } catch (e) {}
+const h = location.hash.slice(1); if (TITLES[h]) show(h);
+</script>
+</body>
+</html>
