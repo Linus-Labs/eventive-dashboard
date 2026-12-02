@@ -365,7 +365,7 @@ td a{color:inherit}
       <span class="live"><span class="live-dot"></span><span id="fresh"></span></span>
       <div class="filter-bar" id="filter-bar" hidden><span>Showing only <span class="who" id="filter-name"></span></span><button class="clear-btn" id="filter-clear">Show everyone</button></div>
       <div class="spacer"></div>
-      <button class="signout" id="signout">Sign out</button>
+      <button class="signout" id="changepw">Change password</button><button class="signout" id="signout">Sign out</button>
     </header>
     <div class="content">
       <section class="view is-active" id="view-all"></section>
@@ -399,6 +399,15 @@ td a{color:inherit}
       <form class="gate-step" id="form-code">
         <label class="field-label" for="code2">6-digit code</label><input class="input" id="code2" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
         <button class="btn btn-primary" type="submit">Continue</button>
+      </form>
+    </div>
+    <div class="gate-step" id="step-newpass" hidden>
+      <div class="gate-note" id="newpass-note">Pick a new password. At least 10 characters.</div>
+      <form class="gate-step" id="form-newpass">
+        <label class="field-label" for="newpass1">New password</label><input class="input" id="newpass1" type="password" autocomplete="new-password" minlength="10" required>
+        <label class="field-label" for="newpass2">Type it again</label><input class="input" id="newpass2" type="password" autocomplete="new-password" minlength="10" required>
+        <button class="btn btn-primary" type="submit">Save new password</button>
+        <button class="btn" type="button" id="newpass-cancel">Cancel</button>
       </form>
     </div>
     <div class="gate-error" id="gate-error" role="alert"></div>
@@ -668,17 +677,21 @@ document.addEventListener('click', e => {
 document.getElementById('filter-clear').addEventListener('click', () => setWho(null));
 const sb = supabase.createClient('https://lrixbkfrbsjdiknahssa.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxyaXhia2ZyYnNqZGlrbmFoc3NhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQwNTI2NzMsImV4cCI6MjEwOTYyODY3M30.t0kJsHruBu_r__ZQNGvNrSmsjqD3jnVI3ovEI4Y6iSU', {auth: {persistSession: true, autoRefreshToken: true}});
 const $ = id => document.getElementById(id);
-let FACTOR = null, started = false, timer = null;
+let FACTOR = null, started = false, timer = null, FORCED = false;
 function step(name, err) {
   $('gate').hidden = false;
-  ['login', 'enroll', 'code'].forEach(n => $('step-' + n).hidden = n !== name);
+  ['login', 'enroll', 'code', 'newpass'].forEach(n => $('step-' + n).hidden = n !== name);
   $('gate-error').textContent = err || '';
 }
 async function gate(err) {
   const {data: {session}} = await sb.auth.getSession();
   if (!session) return step('login', err);
   const {data: aal} = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal && aal.currentLevel === 'aal2') return enter();
+  if (aal && aal.currentLevel === 'aal2') {
+    const {data: {user}} = await sb.auth.getUser();
+    if (user && user.user_metadata && user.user_metadata.must_change_pw) return forceNew();
+    return enter();
+  }
   const {data: f} = await sb.auth.mfa.listFactors();
   const ok = (f && f.totp || []).find(x => x.status === 'verified');
   if (ok) { FACTOR = ok.id; return step('code', err); }
@@ -706,6 +719,30 @@ for (const id of ['form-enroll', 'form-code']) $(id).addEventListener('submit', 
   gate();
 });
 $('signout').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+function forceNew() {
+  FORCED = true;
+  $('newpass-cancel').hidden = true;
+  $('newpass-note').textContent = 'First sign-in: pick your own password now. At least 10 characters. Spock will not know it.';
+  step('newpass');
+}
+$('changepw').addEventListener('click', () => {
+  FORCED = false;
+  $('newpass-cancel').hidden = false;
+  $('newpass-note').textContent = 'Pick a new password. At least 10 characters.';
+  step('newpass');
+});
+$('newpass-cancel').addEventListener('click', () => { $('gate').hidden = true; });
+$('form-newpass').addEventListener('submit', async e => {
+  e.preventDefault();
+  const a = $('newpass1').value, b = $('newpass2').value;
+  if (a.length < 10) return step('newpass', 'Use at least 10 characters.');
+  if (a !== b) return step('newpass', 'The two passwords are not the same.');
+  const {error} = await sb.auth.updateUser({password: a, data: {must_change_pw: false}});
+  $('newpass1').value = ''; $('newpass2').value = '';
+  if (error) return step('newpass', /same|different/i.test(error.message) ? 'That is your current password. Pick a new one.' : 'Could not change it: ' + error.message);
+  step('newpass', ''); $('gate-error').textContent = 'Done. Use the new password next time you sign in.';
+  if (FORCED) { FORCED = false; setTimeout(enter, 1500); } else setTimeout(() => { $('gate').hidden = true; }, 2500);
+});
 async function fetchAll() {
   const [c, p, m] = await Promise.all([
     sb.from('dash_cards').select('kind,data').eq('closed', false),
